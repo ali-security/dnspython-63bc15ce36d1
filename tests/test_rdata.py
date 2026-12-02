@@ -20,6 +20,8 @@ import unittest
 import dns.rdata
 import dns.rdataclass
 import dns.rdatatype
+import dns.exception
+from dns.rdtypes.IN.WKS import WKS
 
 import tests.ttxt_module
 
@@ -46,6 +48,31 @@ class RdataTestCase(unittest.TestCase):
             TTXTTWO = dns.rdatatype.TXT
             dns.rdata.register_type(tests.ttxt_module, TTXTTWO, 'TTXTTWO')
         self.failUnlessRaises(dns.rdata.RdatatypeExists, bad)
+
+    def test_wks_bounds(self):
+        rd = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.WKS,
+                                 "10.0.0.1 udp 0")
+        self.assertEqual(rd.bitmap, b"\x80")
+        rd = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.WKS,
+                                 "10.0.0.1 udp 65535")
+        self.assertEqual(len(rd.bitmap), 8192)
+        self.assertEqual(rd.bitmap[-1], 1)
+        with self.assertRaises(dns.exception.SyntaxError):
+            rd = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.WKS,
+                                     "10.0.0.1 udp 65536")
+        # test direct invocation of the constructor too
+        rd = WKS(dns.rdataclass.IN, dns.rdatatype.WKS, "10.0.0.1", 1,
+                 bytearray())
+        rd = WKS(dns.rdataclass.IN, dns.rdatatype.WKS, "10.0.0.1", 1,
+                 bytearray(8192))
+        with self.assertRaises(ValueError):
+            WKS(dns.rdataclass.IN, dns.rdatatype.WKS, "10.0.0.1", 1,
+                bytearray(8193))
+        # and the wire-format path
+        wire = b"\x0a\x00\x00\x01\x11" + b"\x00" * 8193
+        with self.assertRaises(dns.exception.FormError):
+            dns.rdata.from_wire(dns.rdataclass.IN, dns.rdatatype.WKS,
+                                wire, 0, len(wire))
 
 if __name__ == '__main__':
     unittest.main()
